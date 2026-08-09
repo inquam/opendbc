@@ -425,6 +425,7 @@ typedef struct {
   bool hyundai_has_lda_button;
   bool hyundai_non_scc;
   bool hyundai_ccnc;
+  bool hyundai_legacy_scc12_skip_checksum;
 
   bool subaru_stop_and_go;
 

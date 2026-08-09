@@ -60,6 +60,10 @@ static const LongitudinalLimits HYUNDAI_LONG_LIMITS = {
 #define HYUNDAI_SCC12_ADDR_CHECK(scc_bus)                                                                            \
   {.msg = {{0x421, (scc_bus), 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}}, \
 
+// some legacy platforms intermittently present mixed SCC12 checksum variants (e.g. KIA_OPTIMA_H)
+#define HYUNDAI_SCC12_SKIP_CHECKSUM_ADDR_CHECK(scc_bus)                                                                        \
+  {.msg = {{0x421, (scc_bus), 8, 50U, .ignore_checksum = true, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}}, \
+
 #define HYUNDAI_FCEV_GAS_ADDR_CHECK \
   {.msg = {{0x91,  0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}}, \
 
@@ -320,6 +324,7 @@ static safety_config hyundai_init(uint16_t param) {
 
   hyundai_common_init(param);
   safety_setup.hyundai_legacy = false;
+  safety_setup.hyundai_legacy_scc12_skip_checksum = false;
 
   safety_config ret;
   if (safety_setup.hyundai_longitudinal) {
@@ -487,6 +492,8 @@ static safety_config hyundai_init(uint16_t param) {
 }
 
 static safety_config hyundai_legacy_init(uint16_t param) {
+  const uint16_t HYUNDAI_LEGACY_PARAM_SCC12_SKIP_CHECKSUM = 1024;
+
   // older hyundai models have less checks due to missing counters and checksums
   static const RxCheck hyundai_legacy_rx_checks[] = {
     HYUNDAI_COMMON_RX_CHECKS
@@ -495,11 +502,27 @@ static safety_config hyundai_legacy_init(uint16_t param) {
     HYUNDAI_SCC11_ADDR_CHECK(0)
   };
 
+  // some legacy platforms with alternate SCC12 checksums intermittently present mixed checksum variants
+  static const RxCheck hyundai_legacy_skip_scc12_checksum_rx_checks[] = {
+    HYUNDAI_COMMON_RX_CHECKS
+    HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
+    HYUNDAI_SCC12_SKIP_CHECKSUM_ADDR_CHECK(0)
+    HYUNDAI_SCC11_ADDR_CHECK(0)
+  };
+
   hyundai_common_init(param);
   safety_setup.hyundai_legacy = true;
+  safety_setup.hyundai_legacy_scc12_skip_checksum = GET_FLAG(param, HYUNDAI_LEGACY_PARAM_SCC12_SKIP_CHECKSUM);
   safety_setup.hyundai_longitudinal = false;
   safety_setup.hyundai_camera_scc = false;
-  return BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
+
+  safety_config ret;
+  if (safety_setup.hyundai_legacy_scc12_skip_checksum) {
+    ret = BUILD_SAFETY_CFG(hyundai_legacy_skip_scc12_checksum_rx_checks, HYUNDAI_TX_MSGS);
+  } else {
+    ret = BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
+  }
+  return ret;
 }
 
 static const safety_hooks hyundai_hooks = {
